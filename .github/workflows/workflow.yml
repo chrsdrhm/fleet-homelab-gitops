@@ -6,14 +6,10 @@ on:
       - main
     paths:
       - "**"
-  # Pull requests get a dry run. pull_request_target is how Fleet's fleetctl new
-  # template does it: the workflow and the action come from main, so a
-  # pull request can't edit them to read the Fleet API token; its YAML is checked
-  # out separately (untrusted-pr/) and only read by fleetctl. Its run is attached to
-  # the pull request's own commit, so it counts as the required fleet-gitops check.
-  pull_request_target:
-    branches:
-      - main
+  # Pull requests get a dry run, as in Fleet's fleetctl new template. A pull request
+  # runs its own copy of this workflow, so only this repository's branches (pushed by
+  # its collaborators) get the Fleet secrets; forks and Dependabot get none and skip.
+  pull_request:
     paths:
       - "**"
   # Run it by hand to correct UI drift mid-session. Only a run on main applies; a run
@@ -30,8 +26,8 @@ on:
 # A pull request's dry runs get their own group, per pull request, so they never replace
 # a pending apply; a newer push to the same pull request cancels its older dry run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request_target' && format('pr-{0}', github.event.pull_request.number) || 'apply' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'apply' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -44,21 +40,10 @@ permissions:
 jobs:
   fleet-gitops:
     runs-on: ubuntu-24.04 # pinned, so a new ubuntu-latest image is a reviewed change
-    # pull_request_target only for this repository's own branches, never a fork's.
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - name: Checkout this repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
-
-      # The pull request's YAML, in its own folder: read by fleetctl, never run.
-      - name: Checkout pull request configuration
-        if: github.event_name == 'pull_request_target'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: untrusted-pr
           persist-credentials: false
 
       ###########################################################
@@ -74,11 +59,9 @@ jobs:
           FLEET_CI_HEADER: ${{ secrets.FLEET_CI_HEADER }}
           EVENT: ${{ github.event_name }}
         run: |
-          # Fork pull requests are skipped by the job's if. Dependabot's pull requests target
-          # main, so under pull_request_target they get this repo's Actions secrets and a real
-          # dry run like any other branch. Only a run with no FLEET_URL secret at all lands
-          # here.
-          if [ -z "${FLEET_URL}" ] && [ "$EVENT" = "pull_request_target" ]; then
+          # Pull requests from forks and Dependabot get no Actions secrets, so they skip the
+          # dry run here; lint and review still check them.
+          if [ -z "${FLEET_URL}" ] && [ "$EVENT" = "pull_request" ]; then
             echo "up=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=No secrets::This pull request runs without the FLEET_URL secret, so the dry run is skipped."
             exit 0
@@ -106,15 +89,12 @@ jobs:
         if: steps.fleet.outputs.up == 'true'
         uses: ./.github/fleet-gitops
         with:
-          # Dry run for pull requests, and for a manual run on any branch but main. A
-          # pull_request_target run's ref is main (its base), so test the event too.
-          dry-run-only: ${{ (github.event_name == 'pull_request_target' || github.ref != 'refs/heads/main') && 'true' || 'false' }}
+          # Dry run for pull requests, and for a manual run on any branch but main.
+          dry-run-only: ${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && 'true' || 'false' }}
 
         # These environment variables can be set as repository secrets,
         # alongside any other environment variables mentioned in your .yml files.
         env:
-          # For pull_request_target, the pull request's YAML (checked out above).
-          FLEET_GITOPS_DIR: ${{ github.event_name == 'pull_request_target' && format('{0}/untrusted-pr', github.workspace) || github.workspace }}
 
           ###########################################################
           # The server URL where Fleet is running.

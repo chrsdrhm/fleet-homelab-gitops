@@ -28,7 +28,7 @@ Follow Fleet's documented approach, and call out deviations.
 - **Never change identity-provider group membership.**
 - **Every change goes through a pull request.** `main` has no bypass. Branch from an up-to-date `origin/main`, and before adding commits to an existing branch, check that its pull request is still open. Merges are the owner's call.
 - **Remember that `default.yml` defines everything.** Anything not in this repo is removed from Fleet on apply, including fleets created only in the UI. GitOps mode is on, so the UI is read-only for what this repo manages; don't turn it off, or add UI exceptions, without the owner's say.
-- **Leave Fleet's scaffold alone:** `.github/fleet-gitops/`, the `fleet-gitops` skill in `.agents/skills/` and `.claude/skills/`, and the generated layout are Fleet's. Change them only on purpose, and say so. The scaffold matches Fleet's template at `fleet-template: v4.96.0`; `/fleet-upgrade` in the infra repo compares against it.
+- **Leave Fleet's scaffold alone:** `.github/fleet-gitops/`, the `fleet-gitops` skill in `.agents/skills/` and `.claude/skills/`, and the generated layout are Fleet's. Change them only on purpose, and say so. The scaffold matches Fleet's template at `fleet-template: v5.0.0`; `/fleet-upgrade` in the infra repo compares against it.
 
 ## How to work here
 
@@ -46,7 +46,7 @@ Adapted from the `AGENTS.md` in Fleet's `fleetctl new` template.
 - **Validate offline first:** `python3 .agents/skills/fleet-gitops/scripts/validate.py` from the repo root parses every YAML file, resolves `path:` and `paths:`, and checks labels, osquery tables, Fleet-maintained app slugs and profile structure. `checks/run.sh` runs it too. Fix every FAIL.
 - **Dry run locally,** the way CI does for a pull request (needs `fleetctl` configured for this Fleet): first export the variables the YAML references, `FLEET_URL`, `FLEET_GITOPS_REPO_URL`, `FLEET_OKTA_METADATA_URL`, `FLEET_END_USER_OKTA_METADATA_URL` and `FLEET_IDP_IMAGE_URL` (never paste their values into files here), then run `fleetctl gitops -f default.yml $(for f in fleets/*.yml; do echo -f "$f"; done) --delete-other-fleets --dry-run`.
 - **Apple profiles (optional):** [contour](https://github.com/macadmins/contour), a community CLI, validates `.mobileconfig` and DDM JSON against Apple's schema. It isn't part of Fleet and isn't installed by default.
-- **Terms:** a "fleet" was formerly a "team" (the API and some `fleetctl` flags still say `team`), and a "report" was formerly a "query" ("query" now means only the SQL inside a report or policy).
+- **Terms:** a "fleet" was formerly a "team" (Fleet 5 rejects the old `team` names, including in the API, `fleetctl` flags and GitOps keys), and a "report" was formerly a "query" ("query" now means only the SQL inside a report or policy).
 
 ## When reviewing a pull request
 
